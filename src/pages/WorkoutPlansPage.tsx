@@ -113,6 +113,8 @@ interface ExerciseForm {
   media?: Exercise['media'];
 }
 
+type ExerciseApplyScope = 'day' | 'plan';
+
 interface CopyExerciseModalState {
   exercise: Exercise;
   targetPlanId: number | null;
@@ -186,6 +188,7 @@ export function WorkoutPlansPage() {
   const [isExerciseModalOpen, setExerciseModalOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
   const [exerciseForm, setExerciseForm] = useState<ExerciseForm>(defaultExerciseForm);
+  const [exerciseApplyScope, setExerciseApplyScope] = useState<ExerciseApplyScope>('day');
   const [exerciseQuery, setExerciseQuery] = useState('');
   const [imageSearch, setImageSearch] = useState('');
   const [useImageNameAsExerciseName, setUseImageNameAsExerciseName] = useState(false);
@@ -515,6 +518,7 @@ export function WorkoutPlansPage() {
     if (!selectedDayId) return;
     setEditingExercise(null);
     setExerciseForm({ ...defaultExerciseForm, restSeconds: settings.defaultRestSeconds });
+    setExerciseApplyScope('day');
     setImageSearch('');
     setUseImageNameAsExerciseName(false);
     setImageLibraryOpen(false);
@@ -535,6 +539,7 @@ export function WorkoutPlansPage() {
       notes: ex.notes ?? '',
       media: ex.media,
     });
+    setExerciseApplyScope('day');
     setImageSearch('');
     setUseImageNameAsExerciseName(false);
     setImageLibraryOpen(false);
@@ -604,14 +609,49 @@ export function WorkoutPlansPage() {
 
     const ts = nowIso();
     if (editingExercise?.id) {
-      await db.exercises.update(editingExercise.id, {
-        ...editingExercise,
-        ...exerciseForm,
-        name: exerciseForm.name.trim(),
-        order: editingExercise.order,
-        updatedAt: ts,
-      });
-      showToast('Exercício atualizado', 'success');
+      const normalizedName = exerciseForm.name.trim();
+      const originalName = editingExercise.name.trim();
+
+      if (exerciseApplyScope === 'plan' && selectedPlanId && normalizedName !== originalName) {
+        const planDayIds = days
+          .filter((day) => day.planId === selectedPlanId)
+          .map((day) => day.id!)
+          .filter(Boolean);
+
+        const targetExercises = exercises.filter(
+          (item) => planDayIds.includes(item.dayId) && item.name.trim() === originalName
+        );
+
+        await db.transaction('rw', [db.exercises], async () => {
+          for (const target of targetExercises) {
+            await db.exercises.update(target.id!, {
+              name: normalizedName,
+              muscleGroup: exerciseForm.muscleGroup,
+              type: exerciseForm.type,
+              media: exerciseForm.media,
+              updatedAt: ts,
+            });
+          }
+
+          await db.exercises.update(editingExercise.id!, {
+            ...editingExercise,
+            ...exerciseForm,
+            name: normalizedName,
+            order: editingExercise.order,
+            updatedAt: ts,
+          });
+        });
+        showToast('Exercício atualizado em definitivo na ficha', 'success');
+      } else {
+        await db.exercises.update(editingExercise.id, {
+          ...editingExercise,
+          ...exerciseForm,
+          name: normalizedName,
+          order: editingExercise.order,
+          updatedAt: ts,
+        });
+        showToast('Exercício atualizado', 'success');
+      }
     } else {
       await db.exercises.add({
         dayId: selectedDayId,
@@ -1100,6 +1140,30 @@ export function WorkoutPlansPage() {
             Nome
             <input value={exerciseForm.name} onChange={(e) => setExerciseForm({ ...exerciseForm, name: e.target.value })} />
           </label>
+
+          {editingExercise && (
+            <fieldset className="field image-library-fieldset">
+              <legend>Aplicar troca de exercício</legend>
+              <label className="inline-field">
+                <input
+                  type="radio"
+                  name="exerciseApplyScope"
+                  checked={exerciseApplyScope === 'day'}
+                  onChange={() => setExerciseApplyScope('day')}
+                />
+                Somente neste dia
+              </label>
+              <label className="inline-field">
+                <input
+                  type="radio"
+                  name="exerciseApplyScope"
+                  checked={exerciseApplyScope === 'plan'}
+                  onChange={() => setExerciseApplyScope('plan')}
+                />
+                Em definitivo na ficha (mesmo exercício em todos os dias)
+              </label>
+            </fieldset>
+          )}
 
           <div className="field-row">
             <label className="field">

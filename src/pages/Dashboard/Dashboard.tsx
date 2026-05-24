@@ -145,7 +145,7 @@ export function Dashboard() {
             <div key={`${plan.id}-${day.id}-${isoDate}`} className="missed-workout-row">
               <button
                 className="missed-workout-btn"
-                onClick={() => navigate(`/executar/${plan.id}/${day.id}`)}
+                onClick={() => navigate(`/executar/${plan.id}/${day.id}?missedDate=${isoDate}`)}
               >
                 <span className="missed-workout-btn__day">
                   {WEEKDAY_FULL[weekDay]} · há {daysAgo} dia{daysAgo > 1 ? 's' : ''}

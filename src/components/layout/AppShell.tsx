@@ -18,10 +18,11 @@ const TITLES: Record<string, string> = {
 export function AppShell() {
   const location = useLocation();
   const title = TITLES[location.pathname] ?? 'Gym Flow';
+  const isWorkoutRunner = location.pathname.startsWith('/executar/');
 
   return (
     <div className="app-shell">
-      <Header title={title} />
+      {!isWorkoutRunner && <Header title={title} />}
       <main className="app-main">
         <Outlet />
       </main>

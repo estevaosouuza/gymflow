@@ -135,6 +135,7 @@ export interface WorkoutHistory {
   dayId: number;
   dayName: string;
   date: string;
+  completedScheduledDate?: string;
   durationSeconds: number;
   completedSets: CompletedSet[];
   exerciseSnapshots?: ExerciseRuntimeSnapshot[];

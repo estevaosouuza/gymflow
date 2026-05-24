@@ -202,8 +202,10 @@ export async function getMissedWorkouts(): Promise<
           (h) =>
             h.planId === plan.id &&
             h.dayId === day.id &&
-            new Date(h.date).getTime() >= dateTs &&
-            new Date(h.date).getTime() < dateEnd
+            (
+              (new Date(h.date).getTime() >= dateTs && new Date(h.date).getTime() < dateEnd) ||
+              h.completedScheduledDate === isoDate
+            )
         );
 
         if (!wasCompleted) {

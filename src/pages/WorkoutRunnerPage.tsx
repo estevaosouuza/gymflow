@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -7,9 +7,11 @@ import { db } from '../db/database';
 import { useActiveWorkout } from '../contexts/ActiveWorkoutContext';
 import { formatDateTimeShort, formatDuration, formatSeconds } from '../utils/calculations';
 import { useAppContext } from '../contexts/AppContext';
-import type { Exercise, WorkoutDay, WorkoutPlan } from '../types';
+import { DEFAULT_LIBRARY_EXERCISES } from '../db/defaultData';
+import type { Exercise, LibraryExercise, WorkoutDay, WorkoutPlan } from '../types';
 import { notifyPlanCycleCompleted } from '../utils/notifications';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { Modal } from '../components/common/Modal';
 
 function parseDateInput(value?: string): Date | null {
   if (!value) return null;
@@ -37,6 +39,7 @@ function formatDateLabel(value: string): string {
 
 export function WorkoutRunnerPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { planId, dayId } = useParams();
   const { showToast } = useAppContext();
 
@@ -49,6 +52,13 @@ export function WorkoutRunnerPage() {
   const [isFinishConfirmOpen, setFinishConfirmOpen] = useState(false);
   const [alreadyDoneToday, setAlreadyDoneToday] = useState(false);
   const [isRepeatWorkoutConfirmOpen, setRepeatWorkoutConfirmOpen] = useState(false);
+  const [isChecklistOpen, setChecklistOpen] = useState(false);
+  const [isExerciseImageOpen, setExerciseImageOpen] = useState(false);
+  const [isReplaceExerciseOpen, setReplaceExerciseOpen] = useState(false);
+  const [isReplacingExercise, setReplacingExercise] = useState(false);
+  const [replaceExerciseSearch, setReplaceExerciseSearch] = useState('');
+  const [replaceExerciseScope, setReplaceExerciseScope] = useState<'today' | 'definitive'>('today');
+  const [libraryExercises, setLibraryExercises] = useState<LibraryExercise[]>([]);
 
   const {
     activeWorkout,
@@ -79,6 +89,7 @@ export function WorkoutRunnerPage() {
     resumeTimedExercise,
     restartTimedExercise,
     finishTimedExercise,
+    replaceCurrentExercise,
     finishWorkout,
     clearVisualAlert,
     resetSession,
@@ -114,9 +125,41 @@ export function WorkoutRunnerPage() {
     setCurrentLoadInput(currentExercise.load ?? '');
   }, [currentExercise?.id]);
 
+  useEffect(() => {
+    async function loadLibraryExercises() {
+      let data = await db.library.orderBy('name').toArray();
+
+      // Garante base inicial para a troca durante treino, mesmo sem passar pela tela Biblioteca.
+      if (!data.length) {
+        await db.library.bulkAdd(DEFAULT_LIBRARY_EXERCISES);
+        data = await db.library.orderBy('name').toArray();
+      }
+
+      setLibraryExercises(data);
+    }
+
+    void loadLibraryExercises();
+  }, []);
+
   const completedExercisesCount = useMemo(() => {
     return checklist.filter((item) => item.status === 'completed').length;
   }, [checklist]);
+
+  const isRestControlActive = activeWorkout?.phase === 'resting';
+  const isFloatingControlVisible = isCurrentExerciseTimed || isRestControlActive;
+  const filteredLibraryExercises = useMemo(() => {
+    const query = replaceExerciseSearch.trim().toLowerCase();
+    if (!query) return libraryExercises;
+    return libraryExercises.filter((item) => {
+      const text = `${item.name} ${item.muscleGroup} ${item.type}`.toLowerCase();
+      return text.includes(query);
+    });
+  }, [libraryExercises, replaceExerciseSearch]);
+  const completedScheduledDate = useMemo(() => {
+    const value = new URLSearchParams(location.search).get('missedDate');
+    if (!value) return undefined;
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+  }, [location.search]);
 
   useEffect(() => {
     async function checkIfAlreadyDoneToday() {
@@ -157,7 +200,7 @@ export function WorkoutRunnerPage() {
   async function confirmAndFinishWorkout() {
     if (!plan) return;
 
-    const history = await finishWorkout();
+    const history = await finishWorkout({ completedScheduledDate });
     if (!history) return;
 
     const cycleEndDate = parseDateInput(plan.cycleEndDate);
@@ -264,7 +307,7 @@ export function WorkoutRunnerPage() {
   }
 
   return (
-    <div className="workout-screen">
+    <div className={`workout-screen ${isFloatingControlVisible ? 'workout-screen--timed-control-active' : ''}`}>
       <header className="workout-top">
         <button className="icon-btn" onClick={() => navigate(-1)} aria-label="Voltar">←</button>
         <div>
@@ -290,38 +333,51 @@ export function WorkoutRunnerPage() {
           <section className="card workout-checklist-card">
             <div className="section-head">
               <h2>Checklist do treino</h2>
-              <span className="badge">{completedExercisesCount}/{checklist.length}</span>
-            </div>
-            <div className="workout-checklist">
-              {checklist.map((item) => (
+              <div className="workout-checklist-card__head-actions">
+                <span className="badge">{completedExercisesCount}/{checklist.length}</span>
                 <button
-                  key={item.exerciseId}
-                  className={`checklist-item ${statusClass(item.status)}`}
-                  onClick={() => selectExerciseById(item.exerciseId)}
+                  className="icon-btn workout-checklist-toggle"
+                  type="button"
+                  onClick={() => setChecklistOpen((prev) => !prev)}
+                  aria-expanded={isChecklistOpen}
+                  aria-label={isChecklistOpen ? 'Recolher checklist' : 'Expandir checklist'}
+                  title={isChecklistOpen ? 'Recolher checklist' : 'Expandir checklist'}
                 >
-                  <div className="checklist-item__title">{item.order}. {item.exerciseName}</div>
-                  <div className="checklist-item__meta">
-                    <span>{statusLabel(item.status)}</span>
-                    <span>{item.completedSets}/{item.totalSets} séries</span>
-                  </div>
+                  <span aria-hidden="true">{isChecklistOpen ? '▲' : '▼'}</span>
                 </button>
-              ))}
+              </div>
             </div>
+            {isChecklistOpen && (
+              <div className="workout-checklist">
+                {checklist.map((item) => (
+                  <button
+                    key={item.exerciseId}
+                    className={`checklist-item ${statusClass(item.status)}`}
+                    onClick={() => selectExerciseById(item.exerciseId)}
+                  >
+                    <div className="checklist-item__title">{item.order}. {item.exerciseName}</div>
+                    <div className="checklist-item__meta">
+                      <span>{statusLabel(item.status)}</span>
+                      <span>{item.completedSets}/{item.totalSets} séries</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="exercise-main-card">
-            <div className="exercise-main-card__top">
-              <div className="exercise-main-card__header">
-                <div>
-                  <div className="tiny-label">Exercício atual</div>
-                  <h2>{currentExercise.name}</h2>
-                </div>
-                <div className="exercise-progress">{completedExercisesCount + 1}/{exercises.length}</div>
-              </div>
-
-              <div className="exercise-media-panel">
+            <div className="exercise-main-card__top exercise-main-card__top--split">
+              <div className="exercise-media-panel exercise-media-panel--left">
                 {currentExercise.media?.type === 'image' && (
-                  <img src={currentExercise.media.dataUrl} alt={currentExercise.name} className="exercise-media" />
+                  <button
+                    type="button"
+                    className="exercise-media-btn"
+                    onClick={() => setExerciseImageOpen(true)}
+                    aria-label="Ampliar imagem do exercício"
+                  >
+                    <img src={currentExercise.media.dataUrl} alt={currentExercise.name} className="exercise-media" />
+                  </button>
                 )}
                 {currentExercise.media?.type === 'video' && (
                   <video src={currentExercise.media.dataUrl} className="exercise-media" controls muted playsInline />
@@ -329,17 +385,35 @@ export function WorkoutRunnerPage() {
                 {!currentExercise.media && (
                   <div className="exercise-media-placeholder">Sem imagem do exercício cadastrada.</div>
                 )}
+                <button
+                  className="btn btn--secondary small exercise-media-panel__replace-btn"
+                  type="button"
+                  onClick={() => {
+                    setReplaceExerciseScope('today');
+                    setReplaceExerciseSearch('');
+                    setReplaceExerciseOpen(true);
+                  }}
+                >
+                  Trocar exercício
+                </button>
+              </div>
+
+              <div className="exercise-main-card__header exercise-main-card__header--side">
+                <div>
+                  <div className="tiny-label">Exercício atual</div>
+                  <h2>{currentExercise.name}</h2>
+                </div>
+                <div className="exercise-stats-grid exercise-stats-grid--inline">
+                  <div className="metric"><span>Série</span><strong>{activeWorkout.currentSetIndex + 1}/{currentExercise.sets}</strong></div>
+                  <div className="metric"><span>Reps</span><strong>{currentExercise.reps}</strong></div>
+                  <div className="metric"><span>Descanso</span><strong>{currentExercise.restSeconds}s</strong></div>
+                  <div className="metric"><span>Exercicio(t)</span><strong>{formatSeconds(currentExerciseElapsedSeconds)}</strong></div>
+                </div>
+                <div className="exercise-progress">{completedExercisesCount + 1}/{exercises.length}</div>
               </div>
             </div>
 
             <div className="exercise-main-card__content">
-              <div className="exercise-stats-grid">
-                <div className="metric"><span>Série</span><strong>{activeWorkout.currentSetIndex + 1}/{currentExercise.sets}</strong></div>
-                <div className="metric"><span>Reps</span><strong>{currentExercise.reps}</strong></div>
-                <div className="metric"><span>Descanso</span><strong>{currentExercise.restSeconds}s</strong></div>
-                <div className="metric"><span>Tempo exercício</span><strong>{formatSeconds(currentExerciseElapsedSeconds)}</strong></div>
-              </div>
-
               {currentExercise.notes && <div className="exercise-notes">{currentExercise.notes}</div>}
 
               <div className="exercise-panel exercise-load-actions mt-sm">
@@ -353,41 +427,93 @@ export function WorkoutRunnerPage() {
                     onBlur={() => updateCurrentLoad(currentLoadInput)}
                     placeholder="Ex: 45 kg"
                   />
-                  <button className="btn btn--secondary" type="button" onClick={() => updateCurrentLoad(currentLoadInput)}>
-                    Salvar carga
-                  </button>
                 </div>
                 </label>
 
-                {!isCurrentExerciseTimed && (
-                  <button className="btn btn--primary exercise-load-actions__complete" onClick={() => completeSet(currentExercise.reps, currentLoadInput)}>
-                    Concluir série
-                  </button>
-                )}
+                <div className="exercise-load-actions__buttons-inline">
+                  {!isCurrentExerciseTimed && (
+                    <button className="btn btn--primary exercise-load-actions__complete" onClick={() => completeSet(currentExercise.reps, currentLoadInput)}>
+                      Concluir série
+                    </button>
+                  )}
 
-                <button className="btn btn--ghost exercise-load-actions__undo" onClick={undoLastSet}>
-                  Desfazer última série
-                </button>
+                  <button className="btn btn--ghost exercise-load-actions__undo" onClick={undoLastSet}>
+                    Desfazer última série
+                  </button>
+                </div>
               </div>
 
-              {isCurrentExerciseTimed && (
-                <div className="exercise-panel timed-exercise-box mt-sm">
-                  <div className="exercise-panel__header">
-                    <div className="exercise-panel__title">Controle do exercício</div>
-                    <div className="metric-inline">
-                      <span>Tempo definido</span>
-                      <strong>{currentExercise.executionTimeSeconds}s</strong>
+              <div className="exercise-panel mt-sm">
+                <div className="row-actions exercise-navigation-actions exercise-navigation-actions--compact">
+                <button className="btn btn--secondary" onClick={startRestManually}>Iniciar descanso</button>
+                  <button className="btn btn--secondary" onClick={markCurrentAsPending}>Pendente</button>
+                <button className="btn btn--secondary" onClick={goPrevExercise}>Exercício anterior</button>
+                <button className="btn btn--secondary" onClick={goToNextExercise}>Próximo exercício</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {(activeWorkout.phase === 'resting' || isCurrentExerciseTimed) && (
+            <section className="workout-fixed-timer-zone workout-fixed-timer-zone--bottom">
+              {activeWorkout.phase === 'resting' && (
+                <div className="control-dock control-dock--rest">
+                  <div className="control-dock__head">
+                    <div className="control-dock__title-group">
+                      <span className="control-dock__kicker">Modo ativo</span>
+                      <strong className="control-dock__title">Descanso</strong>
+                    </div>
+                    <span className={`control-dock__status ${activeWorkout.isRestPaused ? 'is-paused' : 'is-running'}`}>
+                      {activeWorkout.isRestPaused ? 'Pausado' : 'Contando'}
+                    </span>
+                  </div>
+
+                  <div className={`control-dock__timer ${activeWorkout.restTimeRemaining <= 10 ? 'rest-timer--danger' : ''}`}>
+                    {formatSeconds(activeWorkout.restTimeRemaining)}
+                  </div>
+
+                  <div className="control-dock__actions control-dock__actions--rest">
+                    {activeWorkout.isRestPaused ? (
+                      <button className="btn btn--primary" onClick={resumeRest}>Continuar</button>
+                    ) : (
+                      <button className="btn btn--secondary" onClick={pauseRest}>Pausar</button>
+                    )}
+                    <button className="btn btn--secondary" onClick={skipRest}>Pular</button>
+                    <button className="btn btn--secondary" onClick={() => adjustRest(15)}>+15s</button>
+                    <button className="btn btn--secondary" onClick={() => adjustRest(-15)}>-15s</button>
+                    <button className="btn btn--ghost" onClick={restartRest}>Reiniciar</button>
+                  </div>
+                </div>
+              )}
+
+              {isCurrentExerciseTimed && activeWorkout.phase !== 'resting' && (
+                <div className="control-dock control-dock--timed">
+                  <div className="control-dock__head">
+                    <div className="control-dock__title-group">
+                      <span className="control-dock__kicker">Controle</span>
+                      <strong className="control-dock__title">{currentExercise.name}</strong>
+                    </div>
+                    <div className="control-dock__head-right">
+                      <span className="control-dock__meta">Meta: {currentExercise.executionTimeSeconds}s</span>
+                      {activeWorkout.phase === 'timed_exercising' && (
+                        <span className={`control-dock__status ${activeWorkout.isTimedPaused ? 'is-paused' : 'is-running'}`}>
+                          {activeWorkout.isTimedPaused ? 'Pausado' : 'Contando'}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  {activeWorkout.phase === 'prep_countdown' && (
-                    <div className="rest-timer">Preparar: {activeWorkout.prepCountdownRemaining}s</div>
-                  )}
-                  {activeWorkout.phase === 'timed_exercising' && (
-                    <div className={`rest-timer ${activeWorkout.timedRemainingSeconds <= 10 ? 'rest-timer--danger' : ''}`}>
-                      {formatSeconds(activeWorkout.timedRemainingSeconds)}
+
+                  {(activeWorkout.phase === 'prep_countdown' || activeWorkout.phase === 'timed_exercising') && (
+                    <div
+                      className={`control-dock__timer ${activeWorkout.phase === 'timed_exercising' && activeWorkout.timedRemainingSeconds <= 5 ? 'rest-timer--danger' : ''}`}
+                      aria-live="polite"
+                    >
+                      {activeWorkout.phase === 'prep_countdown'
+                        ? `Preparar: ${activeWorkout.prepCountdownRemaining}s`
+                        : formatSeconds(Math.max(0, activeWorkout.timedRemainingSeconds))}
                     </div>
                   )}
-                  <div className="row-actions wrap exercise-timed-actions">
+                  <div className="control-dock__actions control-dock__actions--timed">
                     {activeWorkout.phase !== 'prep_countdown' && activeWorkout.phase !== 'timed_exercising' && (
                       <button className="btn btn--primary" onClick={startTimedExercise}>Iniciar exercício</button>
                     )}
@@ -405,34 +531,6 @@ export function WorkoutRunnerPage() {
                   </div>
                 </div>
               )}
-
-              <div className="exercise-panel mt-sm">
-                <div className="row-actions exercise-navigation-actions">
-                <button className="btn btn--secondary" onClick={startRestManually}>Iniciar descanso</button>
-                  <button className="btn btn--secondary" onClick={markCurrentAsPending}>Pendente</button>
-                <button className="btn btn--secondary" onClick={goPrevExercise}>Exercício anterior</button>
-                <button className="btn btn--secondary" onClick={goToNextExercise}>Próximo exercício</button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {activeWorkout.phase === 'resting' && (
-            <section className="rest-card">
-              <div className="tiny-label">Descanso</div>
-              <div className={`rest-timer ${activeWorkout.restTimeRemaining <= 10 ? 'rest-timer--danger' : ''}`}>{formatSeconds(activeWorkout.restTimeRemaining)}</div>
-
-              <div className="row-actions wrap">
-                {activeWorkout.isRestPaused ? (
-                  <button className="btn btn--primary" onClick={resumeRest}>Continuar</button>
-                ) : (
-                  <button className="btn btn--secondary" onClick={pauseRest}>Pausar</button>
-                )}
-                <button className="btn btn--secondary" onClick={skipRest}>Pular</button>
-                <button className="btn btn--secondary" onClick={() => adjustRest(15)}>+15s</button>
-                <button className="btn btn--secondary" onClick={() => adjustRest(-15)}>-15s</button>
-                <button className="btn btn--ghost" onClick={restartRest}>Reiniciar</button>
-              </div>
             </section>
           )}
 
@@ -525,6 +623,101 @@ export function WorkoutRunnerPage() {
         confirmLabel="Iniciar novamente"
         cancelLabel="Cancelar"
       />
+
+      <Modal
+        isOpen={isExerciseImageOpen && currentExercise?.media?.type === 'image'}
+        onClose={() => setExerciseImageOpen(false)}
+        title={currentExercise?.name}
+        size="lg"
+      >
+        {currentExercise?.media?.type === 'image' && (
+          <img
+            src={currentExercise.media.dataUrl}
+            alt={currentExercise.name}
+            className="exercise-media exercise-media--expanded"
+          />
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={isReplaceExerciseOpen}
+        onClose={() => setReplaceExerciseOpen(false)}
+        title="Trocar exercício durante o treino"
+        size="md"
+      >
+        <div className="form-grid">
+          <p className="muted">Substitua o exercício atual por outro da biblioteca.</p>
+
+          <label className="field">
+            Buscar exercício
+            <input
+              value={replaceExerciseSearch}
+              onChange={(e) => setReplaceExerciseSearch(e.target.value)}
+              placeholder="Ex: rosca, remada, esteira"
+            />
+          </label>
+
+          <fieldset className="field image-library-fieldset">
+            <legend>Aplicação da troca</legend>
+            <label className="inline-field">
+              <input
+                type="radio"
+                name="replaceExerciseScope"
+                checked={replaceExerciseScope === 'today'}
+                onChange={() => setReplaceExerciseScope('today')}
+              />
+              Somente hoje
+            </label>
+            <label className="inline-field">
+              <input
+                type="radio"
+                name="replaceExerciseScope"
+                checked={replaceExerciseScope === 'definitive'}
+                onChange={() => setReplaceExerciseScope('definitive')}
+              />
+              Em definitivo na ficha
+            </label>
+          </fieldset>
+
+          <div className="exercise-image-library-grid exercise-image-library-grid--scroll">
+            {filteredLibraryExercises.slice(0, 80).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="exercise-image-card"
+                onClick={async () => {
+                  if (isReplacingExercise) return;
+                  setReplacingExercise(true);
+                  try {
+                    const success = await replaceCurrentExercise(item, replaceExerciseScope);
+                    if (!success) {
+                      showToast('Não foi possível trocar o exercício.', 'error');
+                      return;
+                    }
+
+                    setReplaceExerciseOpen(false);
+                    showToast(
+                      replaceExerciseScope === 'definitive'
+                        ? 'Exercício trocado em definitivo'
+                        : 'Exercício trocado somente no treino de hoje',
+                      'success'
+                    );
+                  } catch {
+                    showToast('Não foi possível trocar o exercício.', 'error');
+                  } finally {
+                    setReplacingExercise(false);
+                  }
+                }}
+                disabled={isReplacingExercise}
+              >
+                <strong>{item.name}</strong>
+                <span>{item.muscleGroup} • {item.type}</span>
+              </button>
+            ))}
+            {!filteredLibraryExercises.length && <p className="muted">Nenhum exercício encontrado.</p>}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

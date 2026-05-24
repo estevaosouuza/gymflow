@@ -6,15 +6,18 @@ import {
   type ActiveWorkoutState,
   type CompletedSet,
   type Exercise,
+  type ExerciseType,
   type ExerciseLoadChange,
   type ExerciseRuntimeSnapshot,
   type SocialShareSummary,
+  type LibraryExercise,
   type WorkoutDay,
   type WorkoutHistory,
   type WorkoutPlan,
   type WorkoutSummary,
 } from '../types';
 import { estimateWorkoutCalories, getLoadTrend } from '../utils/calculations';
+import { findBestImageByExerciseName } from '../data/exerciseImageLibrary';
 import {
   notifyExerciseComplete,
   notifyRestFinished,
@@ -77,7 +80,8 @@ interface ActiveWorkoutContextValue {
   resumeTimedExercise: () => void;
   restartTimedExercise: () => void;
   finishTimedExercise: () => void;
-  finishWorkout: () => Promise<WorkoutHistory | null>;
+  replaceCurrentExercise: (exercise: LibraryExercise, scope: 'today' | 'definitive') => Promise<boolean>;
+  finishWorkout: (options?: { completedScheduledDate?: string }) => Promise<WorkoutHistory | null>;
   clearVisualAlert: () => void;
 }
 
@@ -85,6 +89,47 @@ const ActiveWorkoutContext = createContext<ActiveWorkoutContextValue | null>(nul
 
 function cloneExercises(exercises: Exercise[]): Exercise[] {
   return exercises.map((exercise) => ({ ...exercise }));
+}
+
+function buildReplacementOptions(
+  type: ExerciseType,
+  exerciseName: string,
+  currentExercise: Exercise,
+): Pick<Exercise, 'sets' | 'reps' | 'restSeconds' | 'executionTimeSeconds'> {
+  const normalizedName = exerciseName
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const timedKeywords = [
+    'prancha',
+    'esteira',
+    'eliptico',
+    'bicicleta',
+    'corrida',
+    'caminhada',
+    'polichinelo',
+    'corda',
+  ];
+
+  const isTimedByName = timedKeywords.some((keyword) => normalizedName.includes(keyword));
+  const isTimedType = type === 'cardio' || type === 'running' || type === 'warmup' || isTimedByName;
+  if (isTimedType) {
+    return {
+      sets: 1,
+      reps: 'Tempo',
+      restSeconds: 0,
+      executionTimeSeconds: (currentExercise.executionTimeSeconds ?? 0) > 0 ? currentExercise.executionTimeSeconds : 600,
+    };
+  }
+
+  const wasTimed = (currentExercise.executionTimeSeconds ?? 0) > 0;
+  return {
+    sets: wasTimed ? 3 : Math.max(1, currentExercise.sets || 3),
+    reps: wasTimed ? '12' : (currentExercise.reps || '12'),
+    restSeconds: currentExercise.restSeconds > 0 ? currentExercise.restSeconds : 60,
+    executionTimeSeconds: undefined,
+  };
 }
 
 function getUnresolvedIndexes(exerciseStates: ActiveWorkoutExerciseState[]): number[] {
@@ -474,15 +519,9 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
       if (restEndsAtRef.current == null) {
         restEndsAtRef.current = now + (prev.state.restTimeRemaining * 1000);
       }
-      if (restLastTickAtRef.current == null) {
-        restLastTickAtRef.current = now;
-      }
-
-      const elapsedSeconds = Math.max(0, Math.floor((now - restLastTickAtRef.current) / 1000));
-      if (elapsedSeconds <= 0) return prev;
-
-      restLastTickAtRef.current += elapsedSeconds * 1000;
-      const nextRemaining = Math.max(0, prev.state.restTimeRemaining - elapsedSeconds);
+      const nextRemaining = Math.max(0, Math.ceil((restEndsAtRef.current - now) / 1000));
+      const consumedSeconds = Math.max(0, prev.state.restTimeRemaining - nextRemaining);
+      if (consumedSeconds <= 0 && nextRemaining > 0) return prev;
 
       if (nextRemaining === 0) {
         restEndsAtRef.current = null;
@@ -515,7 +554,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
             ...prev.state,
             phase: 'exercising',
             restTimeRemaining: 0,
-            totalRestSeconds: prev.state.totalRestSeconds + elapsedSeconds,
+            totalRestSeconds: prev.state.totalRestSeconds + consumedSeconds,
             visualAlert: 'Descanso finalizado',
           },
         };
@@ -526,7 +565,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
         state: {
           ...prev.state,
           restTimeRemaining: nextRemaining,
-          totalRestSeconds: prev.state.totalRestSeconds + elapsedSeconds,
+          totalRestSeconds: prev.state.totalRestSeconds + consumedSeconds,
         },
       };
     });
@@ -549,7 +588,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
 
     restIntervalRef.current = setInterval(() => {
       syncRestCountdown();
-    }, 1000);
+    }, 250);
   }, [mutateState, syncRestCountdown]);
 
   const completeSet = useCallback((overrideReps?: string, overrideLoad?: string) => {
@@ -857,6 +896,15 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+
+    const currentId = session.exercises[session.state.currentExerciseIndex]?.id;
+    if (currentId) {
+      const ts = new Date().toISOString();
+      void db.exercises.update(currentId, {
+        load,
+        updatedAt: ts,
+      });
+    }
   }, [mutateState, session]);
 
   const startTimedExercise = useCallback(() => {
@@ -910,6 +958,54 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     }, 1000);
   }, [currentExercise, mutateState, session]);
 
+  useEffect(() => {
+    if (!session || session.state.phase !== 'prep_countdown') return;
+
+    if (prepIntervalRef.current) clearInterval(prepIntervalRef.current);
+    prepIntervalRef.current = setInterval(() => {
+      setSession((prev) => {
+        if (!prev) return prev;
+        if (prev.state.phase !== 'prep_countdown') return prev;
+
+        const timedTotal = prev.exercises[prev.state.currentExerciseIndex]?.executionTimeSeconds ?? 0;
+        if (prev.state.prepCountdownRemaining <= 1) {
+          if (prepIntervalRef.current) {
+            clearInterval(prepIntervalRef.current);
+            prepIntervalRef.current = null;
+          }
+          timedEndsAtRef.current = Date.now() + (timedTotal * 1000);
+          timedLastTickAtRef.current = Date.now();
+          return {
+            ...prev,
+            state: {
+              ...prev.state,
+              phase: 'timed_exercising',
+              prepCountdownRemaining: 0,
+              timedRemainingSeconds: timedTotal,
+              isTimedPaused: false,
+              visualAlert: 'Iniciou!',
+            },
+          };
+        }
+
+        return {
+          ...prev,
+          state: {
+            ...prev.state,
+            prepCountdownRemaining: prev.state.prepCountdownRemaining - 1,
+          },
+        };
+      });
+    }, 1000);
+
+    return () => {
+      if (prepIntervalRef.current) {
+        clearInterval(prepIntervalRef.current);
+        prepIntervalRef.current = null;
+      }
+    };
+  }, [session?.state.phase]);
+
   const syncTimedCountdown = useCallback(() => {
     setSession((prev) => {
       if (!prev) return prev;
@@ -919,15 +1015,8 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
       if (timedEndsAtRef.current == null) {
         timedEndsAtRef.current = now + (prev.state.timedRemainingSeconds * 1000);
       }
-      if (timedLastTickAtRef.current == null) {
-        timedLastTickAtRef.current = now;
-      }
-
-      const elapsedSeconds = Math.max(0, Math.floor((now - timedLastTickAtRef.current) / 1000));
-      if (elapsedSeconds <= 0) return prev;
-
-      timedLastTickAtRef.current += elapsedSeconds * 1000;
-      const nextRemaining = Math.max(0, prev.state.timedRemainingSeconds - elapsedSeconds);
+      const nextRemaining = Math.max(0, Math.ceil((timedEndsAtRef.current - now) / 1000));
+      if (nextRemaining === prev.state.timedRemainingSeconds && nextRemaining > 0) return prev;
 
       if (nextRemaining === 0) {
         timedEndsAtRef.current = null;
@@ -954,12 +1043,30 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     if (timedIntervalRef.current) clearInterval(timedIntervalRef.current);
     timedIntervalRef.current = setInterval(() => {
       syncTimedCountdown();
-    }, 1000);
+    }, 250);
 
     return () => {
       if (timedIntervalRef.current) clearInterval(timedIntervalRef.current);
     };
   }, [session?.state.phase, syncTimedCountdown]);
+
+  useEffect(() => {
+    if (!session || session.state.phase !== 'resting' || session.state.isRestPaused) return;
+
+    if (restIntervalRef.current) clearInterval(restIntervalRef.current);
+    restEndsAtRef.current = Date.now() + (Math.max(0, session.state.restTimeRemaining) * 1000);
+    restLastTickAtRef.current = Date.now();
+    restIntervalRef.current = setInterval(() => {
+      syncRestCountdown();
+    }, 250);
+
+    return () => {
+      if (restIntervalRef.current) {
+        clearInterval(restIntervalRef.current);
+        restIntervalRef.current = null;
+      }
+    };
+  }, [session?.state.phase, session?.state.isRestPaused, session?.state.restTimeRemaining, syncRestCountdown]);
 
   useEffect(() => {
     const handleVisibilityOrFocus = () => {
@@ -1028,7 +1135,94 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     completeSet(`${currentExercise?.executionTimeSeconds ?? 0}s`, currentExercise?.load);
   }, [completeSet, currentExercise]);
 
-  const finishWorkout = useCallback(async (): Promise<WorkoutHistory | null> => {
+  const replaceCurrentExercise = useCallback(async (exercise: LibraryExercise, scope: 'today' | 'definitive'): Promise<boolean> => {
+    try {
+      if (!session) return false;
+      const index = session.state.currentExerciseIndex;
+      const current = session.exercises[index];
+      if (!current) return false;
+
+      const ts = new Date().toISOString();
+      const replacementOptions = buildReplacementOptions(exercise.type, exercise.name, current);
+      const fallbackImage = findBestImageByExerciseName(exercise.name);
+      const nextMedia = exercise.media ?? (fallbackImage ? {
+        type: 'image' as const,
+        dataUrl: fallbackImage.dataUrl,
+        name: fallbackImage.fileName,
+      } : undefined);
+
+      mutateState((prev) => {
+        const nextExercises = [...prev.exercises];
+        const nextExerciseStates = [...prev.state.exerciseStates];
+        const currentExerciseId = nextExerciseStates[index]?.exerciseId;
+        const nextCompletedSets = currentExerciseId
+          ? prev.state.completedSets.filter((set) => set.exerciseId !== currentExerciseId)
+          : prev.state.completedSets;
+
+        nextExercises[index] = {
+          ...nextExercises[index],
+          name: exercise.name,
+          muscleGroup: exercise.muscleGroup,
+          type: exercise.type,
+          sets: replacementOptions.sets,
+          reps: replacementOptions.reps,
+          restSeconds: replacementOptions.restSeconds,
+          executionTimeSeconds: replacementOptions.executionTimeSeconds,
+          media: nextMedia,
+          notes: nextExercises[index].notes || exercise.description || '',
+        };
+
+        if (nextExerciseStates[index]) {
+          nextExerciseStates[index] = {
+            ...nextExerciseStates[index],
+            completedSets: 0,
+            status: 'in_progress',
+          };
+        }
+
+        return {
+          ...prev,
+          exercises: nextExercises,
+          state: {
+            ...prev.state,
+            currentSetIndex: 0,
+            completedSets: nextCompletedSets,
+            exerciseStates: nextExerciseStates,
+            visualAlert: `Exercicio trocado para ${exercise.name}`,
+          },
+        };
+      });
+
+      if (scope === 'definitive') {
+        if (!current.id) {
+          return false;
+        }
+
+        const updated = await db.exercises.update(current.id, {
+          name: exercise.name,
+          muscleGroup: exercise.muscleGroup,
+          type: exercise.type,
+          sets: replacementOptions.sets,
+          reps: replacementOptions.reps,
+          restSeconds: replacementOptions.restSeconds,
+          executionTimeSeconds: replacementOptions.executionTimeSeconds,
+          media: nextMedia,
+          notes: current.notes || exercise.description || current.notes,
+          updatedAt: ts,
+        });
+
+        if (!updated) {
+          return false;
+        }
+      }
+
+      return true;
+    } catch {
+      return false;
+    }
+  }, [mutateState, session]);
+
+  const finishWorkout = useCallback(async (options?: { completedScheduledDate?: string }): Promise<WorkoutHistory | null> => {
     if (!session) return null;
 
     clearIntervals();
@@ -1085,6 +1279,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
       dayId: session.day.id!,
       dayName: session.day.name,
       date: now,
+      completedScheduledDate: options?.completedScheduledDate,
       durationSeconds: session.state.elapsedSeconds,
       completedSets: session.state.completedSets,
       exerciseSnapshots,
@@ -1168,6 +1363,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     resumeTimedExercise,
     restartTimedExercise,
     finishTimedExercise,
+    replaceCurrentExercise,
     finishWorkout,
     clearVisualAlert,
   };

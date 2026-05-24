@@ -27,9 +27,8 @@ function App() {
               <Route path="/configuracoes" element={<SettingsPage />} />
               <Route path="/perfil" element={<ProfilePage />} />
               <Route path="/mais" element={<MorePage />} />
+              <Route path="/executar/:planId/:dayId" element={<WorkoutRunnerPage />} />
             </Route>
-
-            <Route path="/executar/:planId/:dayId" element={<WorkoutRunnerPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
