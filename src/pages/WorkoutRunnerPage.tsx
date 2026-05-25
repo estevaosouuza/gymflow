@@ -367,6 +367,14 @@ export function WorkoutRunnerPage() {
           </section>
 
           <section className="exercise-main-card">
+            <div className="exercise-main-card__header exercise-main-card__header--full">
+              <div>
+                <div className="tiny-label">Exercício atual</div>
+                <h2>{currentExercise.name}</h2>
+              </div>
+              <div className="exercise-progress">{completedExercisesCount + 1}/{exercises.length}</div>
+            </div>
+
             <div className="exercise-main-card__top exercise-main-card__top--split">
               <div className="exercise-media-panel exercise-media-panel--left">
                 {currentExercise.media?.type === 'image' && (
@@ -394,22 +402,16 @@ export function WorkoutRunnerPage() {
                     setReplaceExerciseOpen(true);
                   }}
                 >
-                  Trocar exercício
-                </button>
+                  Trocar</button>
               </div>
 
-              <div className="exercise-main-card__header exercise-main-card__header--side">
-                <div>
-                  <div className="tiny-label">Exercício atual</div>
-                  <h2>{currentExercise.name}</h2>
-                </div>
+              <div className="exercise-main-card__metrics-wrap">
                 <div className="exercise-stats-grid exercise-stats-grid--inline">
                   <div className="metric"><span>Série</span><strong>{activeWorkout.currentSetIndex + 1}/{currentExercise.sets}</strong></div>
                   <div className="metric"><span>Reps</span><strong>{currentExercise.reps}</strong></div>
                   <div className="metric"><span>Descanso</span><strong>{currentExercise.restSeconds}s</strong></div>
                   <div className="metric"><span>Exercicio(t)</span><strong>{formatSeconds(currentExerciseElapsedSeconds)}</strong></div>
                 </div>
-                <div className="exercise-progress">{completedExercisesCount + 1}/{exercises.length}</div>
               </div>
             </div>
 
@@ -438,7 +440,7 @@ export function WorkoutRunnerPage() {
                   )}
 
                   <button className="btn btn--ghost exercise-load-actions__undo" onClick={undoLastSet}>
-                    Desfazer última série
+                    Desfazer série
                   </button>
                 </div>
               </div>
@@ -454,8 +456,16 @@ export function WorkoutRunnerPage() {
             </div>
           </section>
 
+          {nextExercise && activeWorkout.phase !== 'workout_done' && (
+            <section className="next-exercise-card">
+              <div className="tiny-label">Próximo exercício sugerido</div>
+              <strong>{nextExercise.name}</strong>
+              <div className="muted">{nextExercise.sets}x{nextExercise.reps} • descanso {nextExercise.restSeconds}s</div>
+            </section>
+          )}
+
           {(activeWorkout.phase === 'resting' || isCurrentExerciseTimed) && (
-            <section className="workout-fixed-timer-zone workout-fixed-timer-zone--bottom">
+            <section className="workout-fixed-timer-zone">
               {activeWorkout.phase === 'resting' && (
                 <div className="control-dock control-dock--rest">
                   <div className="control-dock__head">
@@ -505,7 +515,7 @@ export function WorkoutRunnerPage() {
 
                   {(activeWorkout.phase === 'prep_countdown' || activeWorkout.phase === 'timed_exercising') && (
                     <div
-                      className={`control-dock__timer ${activeWorkout.phase === 'timed_exercising' && activeWorkout.timedRemainingSeconds <= 5 ? 'rest-timer--danger' : ''}`}
+                      className={`control-dock__timer ${activeWorkout.phase === 'timed_exercising' && activeWorkout.timedRemainingSeconds <= 10 ? 'rest-timer--danger' : ''}`}
                       aria-live="polite"
                     >
                       {activeWorkout.phase === 'prep_countdown'
@@ -524,21 +534,13 @@ export function WorkoutRunnerPage() {
                         ) : (
                           <button className="btn btn--secondary" onClick={pauseTimedExercise}>Pausar</button>
                         )}
-                        <button className="btn btn--secondary" onClick={restartTimedExercise}>Reiniciar contador</button>
+                        <button className="btn btn--secondary" onClick={restartTimedExercise}>Reiniciar</button>
                       </>
                     )}
-                    <button className="btn btn--ghost" onClick={finishTimedExercise}>Finalizar exercício</button>
+                    <button className="btn btn--ghost" onClick={finishTimedExercise}>Finalizar</button>
                   </div>
                 </div>
               )}
-            </section>
-          )}
-
-          {nextExercise && activeWorkout.phase !== 'workout_done' && (
-            <section className="next-exercise-card">
-              <div className="tiny-label">Próximo exercício sugerido</div>
-              <strong>{nextExercise.name}</strong>
-              <div className="muted">{nextExercise.sets}x{nextExercise.reps} • descanso {nextExercise.restSeconds}s</div>
             </section>
           )}
 

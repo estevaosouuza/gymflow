@@ -736,7 +736,9 @@ button {
 .metric-inline strong {
   color: var(--text);
 }
-
+.dashboard-hero, .stats-row, .card, .quick-actions {
+  margin-bottom: 0.55rem;
+}
 .dashboard-hero {
   border: 1px solid var(--line);
   background:
@@ -774,6 +776,7 @@ button {
 .missed-workouts {
   display: grid;
   gap: 0.55rem;
+  margin-bottom: 0.55rem;
 }
 
 .missed-workouts__hint {
@@ -1117,33 +1120,21 @@ button {
   align-items: start;
 }
 
+.exercise-main-card__header--full h2 {
+  margin: 0.18rem 0 0;
+  font-size: 1em;
+}
+
 .exercise-main-card__top--split {
   grid-template-columns: minmax(115px, 170px) minmax(0, 1fr);
   align-items: stretch;
 }
 
-.exercise-main-card__header--side {
+.exercise-main-card__metrics-wrap {
   height: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'title progress'
-    'metrics metrics';
+  display: flex;
+  align-items: center;
   align-content: start;
-  gap: 0.55rem;
-}
-
-.exercise-main-card__header--side h2 {
-  margin: 0.18rem 0 0;
-}
-
-.exercise-main-card__header--side > div:first-child {
-  grid-area: title;
-}
-
-.exercise-main-card__header--side .exercise-progress {
-  grid-area: progress;
-  justify-self: end;
 }
 
 .tiny-label {
@@ -1188,6 +1179,7 @@ button {
   bottom: 0.45rem;
   z-index: 3;
   min-height: 30px;
+  font-size: 0.71em;
   background: color-mix(in oklab, var(--bg-elev) 78%, black 22%);
   border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
   backdrop-filter: blur(4px);
@@ -1224,10 +1216,10 @@ button {
 }
 
 .exercise-stats-grid--inline {
-  grid-area: metrics;
   margin-top: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.4rem;
+  width: 100%;
 }
 
 .metric {
@@ -1285,11 +1277,14 @@ button {
 
 .exercise-load-actions__complete {
   width: 100%;
-  min-height: 46px;
+  min-height: 30px;
+  padding: 5px;
+  font-size: 0.85em;
 }
 
 .exercise-load-actions__undo {
   width: 100%;
+  font-size: 0.85em;
 }
 
 .exercise-load-actions__buttons-inline {
@@ -1358,7 +1353,7 @@ button {
   left: 0.9rem;
   right: 0.9rem;
   bottom: calc(var(--bottom-nav-height) + var(--bottom-nav-gap) + env(safe-area-inset-bottom, 0px) + 0.5rem);
-  width: min(95vw, 740px);
+  width: initial;
   margin: 0 auto;
   border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--line));
   border-radius: 14px;
@@ -1532,35 +1527,38 @@ button {
 }
 
 .workout-fixed-timer-zone {
-  position: sticky;
-  top: 0.5rem;
-  z-index: 30;
+  position: static;
   display: grid;
   gap: 0.55rem;
+  margin-top: 0.2rem;
 }
 
 .workout-fixed-timer-zone--bottom {
-  position: fixed;
-  left: 0.8rem;
-  right: 0.8rem;
-  bottom: calc(var(--bottom-nav-height) + var(--bottom-nav-gap) + env(safe-area-inset-bottom, 0px) + 0.6rem);
-  width: min(92vw, 640px);
-  margin: 0 auto;
-  z-index: 42;
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  margin: 0;
+  z-index: auto;
 }
 
 .control-dock {
-  border: 1px solid color-mix(in oklab, var(--line) 60%, rgba(255, 255, 255, 0.3));
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: linear-gradient(160deg, rgba(10, 18, 28, 0.72), rgba(18, 30, 46, 0.58));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 12px 30px rgba(4, 8, 14, 0.38);
+  background: linear-gradient(170deg, var(--bg-elev), var(--bg-soft));
+  box-shadow: var(--shadow);
   padding: 0.58rem;
   display: grid;
   gap: 0.35rem;
-  max-height: min(18dvh, 140px);
-  overflow: hidden;
+  max-height: none;
+  overflow: visible;
+}
+
+.control-dock--rest {
+  background: linear-gradient(170deg, var(--bg-elev), var(--bg-soft));
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
 
 .control-dock__head {
@@ -1604,12 +1602,18 @@ button {
 
 .control-dock__timer {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(1.1rem, 4.2vw, 1.6rem);
+  font-size: clamp(2.2rem, 8.4vw, 3.2rem);
   font-weight: 700;
   line-height: 1;
   text-align: center;
   color: #f8fbff;
   text-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
+}
+
+.control-dock__timer.rest-timer--danger {
+  color: #ff8b8b !important;
+  animation: pulse 0.7s infinite;
+  text-shadow: 0 0 18px rgba(255, 139, 139, 0.35);
 }
 
 .control-dock__status {
@@ -1744,37 +1748,269 @@ button {
 }
 
 @media (max-width: 430px) {
-  .exercise-main-card {
+  .app-main {
+    padding: 0.72rem 0.72rem calc(var(--bottom-nav-height) + var(--bottom-nav-gap) + env(safe-area-inset-bottom, 0px) + 0.62rem);
+  }
+
+  .app-header {
+    padding: 0.65rem 0.72rem;
+  }
+
+  .app-header__title {
+    font-size: 0.97rem;
+  }
+
+  .bottom-nav__icon {
+    font-size: 0.92rem;
+  }
+
+  .bottom-nav__label {
+    font-size: 0.67rem;
+  }
+
+  .modal {
+    padding: 0.84rem;
+  }
+
+  .modal__title {
+    font-size: 0.95rem;
+  }
+
+  .muted,
+  .field,
+  .disclaimer {
+    font-size: 0.86rem;
+  }
+
+  .field input,
+  .field select,
+  .field textarea {
+    padding: 0.61rem;
+    font-size: 0.86rem;
+  }
+
+  .badge {
+    font-size: 0.78rem;
+    padding: 0.17rem 0.53rem;
+  }
+
+  .chip {
+    font-size: 0.78rem;
+    padding: 0.36rem 0.55rem;
+  }
+
+  .list-card {
+    padding: 0.53rem;
+    gap: 0.47rem;
+  }
+
+  .list-card__title {
+    font-size: 0.9rem;
+  }
+
+  .list-card__desc {
+    font-size: 0.8rem;
+  }
+
+  .more-link-card__title,
+  .choose-workout-card__title {
+    font-size: 0.92rem;
+  }
+
+  .more-link-card__desc,
+  .choose-workout-card__desc {
+    font-size: 0.82rem;
+  }
+
+  .dashboard-hero,
+  .stats-row,
+  .card,
+  .quick-actions {
+    margin-bottom: 0.55rem;
+  }
+
+  .missed-workouts {
+    margin-bottom: 0.55rem;
+  }
+
+  .dashboard-hero {
     padding: 0.82rem;
-    gap: 0.75rem;
+  }
+
+  .dashboard-hero__date {
+    font-size: 0.86rem;
+  }
+
+  .dashboard-hero__greeting {
+    font-size: 1.1rem;
+    margin-top: 0.17rem;
+  }
+
+  .dashboard-hero__no-workout {
+    margin-top: 0.55rem;
+    gap: 0.45rem;
+  }
+
+  .dashboard-hero__no-workout p {
+    font-size: 0.84rem;
+  }
+
+  .today-workouts {
+    margin-top: 0.65rem;
+    gap: 0.47rem;
+  }
+
+  .btn__subtitle {
+    font-size: 0.76rem;
+    margin-top: 0.13rem;
+  }
+
+  .stats-row {
+    gap: 0.44rem;
+  }
+
+  .stat-card {
+    padding: 0.58rem;
+  }
+
+  .stat-card__value {
+    font-size: 1.07rem;
+  }
+
+  .stat-card__label {
+    font-size: 0.78rem;
+  }
+
+  .missed-workouts__hint {
+    font-size: 0.82rem;
+  }
+
+  .missed-workout-btn {
+    padding: 0.61rem 0.76rem;
+    gap: 0.13rem;
+  }
+
+  .missed-workout-btn__day {
+    font-size: 0.69rem;
+  }
+
+  .missed-workout-btn__name {
+    font-size: 0.86rem;
+  }
+
+  .missed-workout-dismiss {
+    width: 2.1rem;
+    font-size: 0.9rem;
+  }
+
+  .missed-workouts__toggle {
+    font-size: 0.8rem;
+    padding: 0.44rem;
+  }
+
+  .card__row {
+    font-size: 0.86rem;
+    padding: 0.29rem 0;
+  }
+
+  .quick-actions .section-title {
+    font-size: 0.95rem;
+    line-height: 1.2;
+    margin-bottom: 0.44rem;
+  }
+
+  .quick-actions__grid {
+    gap: 0.47rem;
+  }
+
+  .quick-action {
+    padding: 0.53rem;
+    gap: 0.19rem;
+    border-radius: 10px;
+  }
+
+  .quick-action__icon {
+    font-size: 0.97rem;
+  }
+
+  .quick-action span:last-child {
+    font-size: 0.76rem;
+    line-height: 1.2;
+    font-weight: 600;
+  }
+
+  .last-workout-card .section-title {
+    font-size: 0.95rem;
+    line-height: 1.2;
+    margin-bottom: 0.44rem;
+  }
+
+  .section-head {
+    margin-bottom: 0.61rem;
+    gap: 0.58rem;
+  }
+
+  .section-head h2 {
+    font-size: 0.99rem;
+    line-height: 1.2;
+  }
+
+  .workout-day-name {
+    font-size: 1.01rem;
+  }
+
+  .tiny-label {
+    font-size: 0.76rem;
+  }
+
+  .exercise-panel__title {
+    font-size: 0.95rem;
+  }
+
+  .btn {
+    padding: 0.57rem 0.65rem;
+    font-size: 0.82rem;
+    border-radius: 10px;
+  }
+
+  .btn--hero {
+    min-height: 48px;
+    font-size: 0.97rem;
+  }
+
+  .exercise-main-card {
+    padding: 0.86rem;
+    gap: 0.79rem;
   }
 
   .exercise-panel {
-    padding: 0.65rem;
+    padding: 0.68rem;
   }
 
   .exercise-main-card__header {
     align-items: stretch;
-    gap: 0.45rem;
+    gap: 0.47rem;
+  }
+
+  .exercise-main-card__header--full {
+    gap: 0.37rem;
+    align-items: center;
   }
 
   .exercise-main-card__top--split {
     grid-template-columns: minmax(95px, 120px) minmax(0, 1fr);
-    gap: 0.5rem;
+    gap: 0.52rem;
   }
 
-  .exercise-main-card__header--side {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'title progress'
-      'metrics metrics';
-  }
-
-  .exercise-main-card__header--side h2 {
-    font-size: 1rem;
+  .exercise-main-card__header--full h2 {
+    font-size: 0.97rem;
+    line-height: 1.2;
+    margin-top: 0.09rem;
   }
 
   .exercise-progress {
+    font-size: 0.79rem;
+    padding: 0.19rem 0.47rem;
     width: fit-content;
   }
 
@@ -1791,15 +2027,15 @@ button {
   }
 
   .metric {
-    padding: 0.4rem 0.32rem;
+    padding: 0.42rem 0.34rem;
   }
 
   .metric span {
-    font-size: 0.7rem;
+    font-size: 0.74rem;
   }
 
   .metric strong {
-    font-size: 0.82rem;
+    font-size: 0.86rem;
   }
 
   .exercise-navigation-actions--compact {
@@ -1815,33 +2051,52 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .workout-fixed-timer-zone--bottom {
-    left: 0.55rem;
-    right: 0.55rem;
-    width: auto;
+  .exercise-navigation-actions .btn,
+  .exercise-load-actions__buttons-inline .btn,
+  .exercise-load-actions__buttons .btn,
+  .exercise-timed-actions .btn {
+    min-height: 36px;
+    font-size: 0.8rem;
+    padding: 0.36rem 0.42rem;
+  }
+
+  .exercise-media-panel__replace-btn {
+    font-size: 0.71em;
+    min-height: 29px;
+    padding-top: 0.23rem;
+    padding-bottom: 0.23rem;
+  }
+
+  .exercise-stats-grid--inline {
+    height: inherit;
   }
 
   .control-dock {
-    padding: 0.5rem;
-    gap: 0.3rem;
-    max-height: min(17dvh, 118px);
+    padding: 0.53rem;
+    gap: 0.32rem;
   }
 
   .control-dock__timer {
-    font-size: clamp(0.98rem, 5vw, 1.35rem);
+    font-size: clamp(2.06rem, 10vw, 2.84rem);
   }
 
   .control-dock__actions--rest {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .control-dock__actions--rest .btn:last-child {
+    grid-column: 1 / -1;
+    width: 100%;
   }
 
   .control-dock__actions--timed {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .control-dock__actions .btn {
-    min-height: 28px;
-    font-size: 0.64rem;
+    min-height: 29px;
+    font-size: 0.76rem;
+    padding: 0.23rem 0.25rem;
   }
 
   .exercise-load-actions__inline {
