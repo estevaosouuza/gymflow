@@ -1,179 +1,111 @@
+**English** · [Português](README.pt-BR.md)
+
 # Gym Flow
 
-Aplicativo de treino com foco em uso local, pensado para celular e web, com execução de treinos, histórico, medidas corporais, biblioteca de exercícios, backup/importação de dados e empacotamento Android via Capacitor.
+A local-first workout app for phone and web: run your workouts, keep a full history,
+track body measurements, manage an exercise library, back up your data and ship it as
+an Android app with Capacitor. No backend, no account: everything stays on the device.
 
-## Visão geral
+> The app UI is currently in Portuguese.
 
-O Gym Flow permite:
+## Features
 
-- Criar e organizar fichas de treino por dias da semana.
-- Executar treino com checklist de exercícios, séries, descanso e controles de tempo.
-- Salvar histórico completo de treinos com resumo (duração, exercícios concluídos e estimativa de calorias).
-- Compartilhar arte/imagem de resumo do treino e do histórico.
-- Registrar medidas corporais e acompanhar evolução.
-- Gerenciar biblioteca de exercícios (com base inicial pré-carregada).
-- Exportar/importar backup local em JSON (mesclar ou substituir).
-- Rodar como PWA no navegador.
-- Rodar como app Android com Capacitor.
+- Create and organize workout plans by weekday.
+- Run a workout with an exercise checklist, sets, rest timers and time controls.
+- Save a full workout history with a summary (duration, completed exercises and an
+  estimated calorie count).
+- Share a summary image of a workout or of your history.
+- Log body measurements and track progress over time.
+- Manage an exercise library (ships with a preloaded base).
+- Export and import local JSON backups (merge or replace).
+- Run as a PWA in the browser.
+- Run as a native Android app via Capacitor.
 
-## Stack do projeto
+## Tech stack
 
 - React 19 + TypeScript
 - Vite 8
 - React Router DOM
 - Dexie (IndexedDB)
-- PWA com `vite-plugin-pwa`
+- PWA with `vite-plugin-pwa`
 - Capacitor 8 (Android)
 
-## Pré-requisitos
+## Prerequisites
 
-Antes de começar, tenha instalado:
-
-- Node.js (recomendado versão LTS atual)
-- npm (geralmente já vem com Node)
+- Node.js (current LTS recommended)
+- npm (bundled with Node)
 - Git
 
-Para Android (opcional):
+For Android (optional):
 
 - Android Studio
-- SDK Android configurado
-- JDK compatível com seu Gradle/Android Studio
+- Android SDK configured
+- A JDK compatible with your Gradle / Android Studio version
 
-## Instalação inicial
-
-No terminal, dentro da pasta do projeto:
+## Getting started
 
 ```bash
 npm install
-```
-
-## Comandos npm
-
-### Desenvolvimento Web
-
-```bash
 npm run dev
 ```
 
-Inicia o servidor de desenvolvimento (Vite) com recarregamento automático.
+Open the URL shown in the terminal (usually `http://localhost:5173`).
 
-### Build de produção
+## npm scripts
 
-```bash
-npm run build
-```
+| Script | What it does |
+|---|---|
+| `npm run dev` | Starts the Vite dev server with hot reload |
+| `npm run build` | Type-checks and builds the production bundle into `dist/` |
+| `npm run preview` | Serves the production build locally |
+| `npm run lint` | Runs ESLint |
+| `npm run android:sync` | Builds the web app and syncs it into the Android project |
+| `npm run android:open` | Opens the Android project in Android Studio |
+| `npm run android:apk:debug` | Builds a debug APK locally (Windows, uses `gradlew.bat`) |
 
-Compila TypeScript e gera a pasta `dist`.
-
-### Preview da build
-
-```bash
-npm run preview
-```
-
-Sobe um servidor local para testar a build gerada.
-
-### Lint
-
-```bash
-npm run lint
-```
-
-Executa validações de lint no código.
-
-### Fluxo Android (Capacitor)
-
-```bash
-npm run android:sync
-```
-
-Gera build web e sincroniza com o projeto Android.
-
-```bash
-npm run android:open
-```
-
-Abre o projeto Android no Android Studio.
-
-```bash
-npm run android:apk:debug
-```
-
-Gera APK de debug localmente (Windows, usando `gradlew.bat`).
-
-## Como rodar o projeto (passo a passo)
-
-### Opção 1: Rodar no navegador (mais rápido)
-
-1. Instale dependências:
+## Running on Android
 
 ```bash
 npm install
-```
-
-2. Inicie em modo desenvolvimento:
-
-```bash
-npm run dev
-```
-
-3. Abra a URL exibida no terminal (normalmente `http://localhost:5173`).
-
-### Opção 2: Rodar no Android
-
-1. Instale dependências:
-
-```bash
-npm install
-```
-
-2. Sincronize o projeto web com Android:
-
-```bash
 npm run android:sync
-```
-
-3. Abra no Android Studio:
-
-```bash
 npm run android:open
 ```
 
-4. No Android Studio, execute em emulador/dispositivo.
+Then run it on an emulator or a device from Android Studio.
 
-## Dados e persistência
+## Data and persistence
 
-- Os dados do app são locais (IndexedDB via Dexie).
-- Estruturas persistidas incluem perfil, fichas, dias, exercícios, histórico, medidas, biblioteca e configurações.
-- Sessão ativa de treino também é persistida localmente para recuperação.
+- All data is stored locally in IndexedDB via Dexie.
+- Persisted data includes profile, plans, days, exercises, history, measurements,
+  library and settings.
+- The active workout session is also persisted locally, so it can be recovered.
 
-## Backup e importação
+## Backup and import
 
-Pela tela de configurações:
+From the settings screen:
 
-- Exportar JSON: gera backup completo dos dados locais.
-- Importar e mesclar: adiciona/atualiza dados sem limpar tudo.
-- Importar e substituir: apaga dados locais e restaura do arquivo.
+- **Export JSON**: creates a full backup of the local data.
+- **Import and merge**: adds or updates data without wiping everything.
+- **Import and replace**: clears local data and restores it from the file.
 
-No Android, o compartilhamento/exportação usa plugins nativos (Filesystem e Share).
+On Android, sharing and exporting use native plugins (Filesystem and Share).
+An example plan to import is included: [`import-treino-fullbody-corrida.json`](import-treino-fullbody-corrida.json).
 
-## Notificações, som e vibração
+## Notifications, sound and vibration
 
-- Há suporte para pedir permissão de notificação.
-- Alertas de treino podem usar som e vibração conforme configurações do usuário.
-- No Android, usa APIs nativas do Capacitor quando disponível.
+- The app can request notification permission.
+- Workout alerts can use sound and vibration according to user settings.
+- On Android, native Capacitor APIs are used when available.
 
 ## PWA
 
-O projeto está configurado como PWA e registra service worker automaticamente.
+The project is configured as a PWA and registers its service worker automatically:
 
-Recursos principais:
+- App manifest configured.
+- Automatic service worker updates.
+- Installable in compatible browsers.
 
-- Manifest do app configurado.
-- Estratégia de atualização automática do service worker.
-- Possibilidade de instalação no navegador compatível.
-
-## Estrutura resumida
+## Project structure
 
 ```text
 src/
@@ -190,22 +122,13 @@ android/
 public/
 ```
 
-## Scripts disponíveis (resumo)
+## Notes
 
-- `npm run dev`
-- `npm run build`
-- `npm run preview`
-- `npm run lint`
-- `npm run android:sync`
-- `npm run android:open`
-- `npm run android:apk:debug`
+- The app does not need a backend for its core features.
+- Since data is local, export a JSON backup regularly.
+- To publish to an app store, configure Android release signing and the final app
+  metadata.
 
-## Observações importantes
+## License
 
-- Este projeto não depende de backend para funcionamento principal.
-- Como os dados são locais, faça backup periódico via exportação JSON.
-- Para publicar em loja, ajuste assinatura/release Android e metadados finais do app.
-
-## Licença
-
-Defina aqui o tipo de licença desejado para o projeto (ex.: MIT).
+Distributed under the [MIT License](LICENSE).
